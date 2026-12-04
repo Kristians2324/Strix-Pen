@@ -67,35 +67,46 @@ if (-not [string]::IsNullOrWhiteSpace($ApiBase)) {
 
 if ([string]::IsNullOrWhiteSpace($env:STRIX_LLM)) {
     Write-Host "`nSelect which AI model to run for this scan:" -ForegroundColor Cyan
-    Write-Host "  [1] Local Qwen (LM Studio - http://127.0.0.1:1234/v1)"
-    Write-Host "  [2] Cloud Qwen3-Coder (OpenRouter)"
-    Write-Host "  [3] Anthropic Claude Sonnet 4.5"
-    Write-Host "  [4] OpenAI GPT-5.4"
-    Write-Host "  [5] Google Gemini 2.5 Flash"
-    Write-Host "  [6] Enter a custom model name"
-    $pick = (Read-Host "Choice (1-6)").Trim()
+    Write-Host "  [1] Mammouth AI - Qwen (https://api.mammouth.ai/v1)"
+    Write-Host "  [2] Local Qwen (LM Studio - http://127.0.0.1:1234/v1)"
+    Write-Host "  [3] OpenRouter - Qwen3-Coder"
+    Write-Host "  [4] Anthropic Claude Sonnet 4.5"
+    Write-Host "  [5] OpenAI GPT-5.4"
+    Write-Host "  [6] Google Gemini 2.5 Flash"
+    Write-Host "  [7] Enter a custom model / API base URL"
+    $pick = (Read-Host "Choice (1-7)").Trim()
 
     switch ($pick) {
         "1" {
+            Write-Host "  Available Mammouth Qwen IDs: qwen3-coder | qwen3.8-2.4t-a95b | qwen3.8-27b | qwen3.5-397b-a17b" -ForegroundColor DarkGray
+            $mId = Read-Host "Mammouth Qwen model [press Enter for qwen3-coder]"
+            if ([string]::IsNullOrWhiteSpace($mId)) { $mId = "qwen3-coder" }
+            $mId = $mId.Trim() -replace "^openai/", ""
+            $env:STRIX_LLM = "openai/$mId"
+            $env:LLM_API_BASE = "https://api.mammouth.ai/v1"
+            $env:STRIX_API_TYPE = "chat_completions"
+        }
+        "2" {
             $lmId = Read-Host "LM Studio model identifier [press Enter for qwen3.5-9b]"
             if ([string]::IsNullOrWhiteSpace($lmId)) { $lmId = "qwen3.5-9b" }
-            $env:STRIX_LLM = "openai/$($lmId.Trim())"
+            $lmId = $lmId.Trim() -replace "^openai/", ""
+            $env:STRIX_LLM = "openai/$lmId"
             $env:LLM_API_BASE = "http://127.0.0.1:1234/v1"
             $env:STRIX_API_TYPE = "chat_completions"
             $env:LLM_API_KEY = "lm-studio"
         }
-        "2" { $env:STRIX_LLM = "openrouter/qwen/qwen3-coder" }
-        "3" { $env:STRIX_LLM = "anthropic/claude-sonnet-4-5" }
-        "4" { $env:STRIX_LLM = "openai/gpt-5.4" }
-        "5" { $env:STRIX_LLM = "gemini/gemini-2.5-flash" }
-        "6" {
-            $customModel = Read-Host "Enter LiteLLM model string (e.g. openrouter/deepseek/deepseek-chat)"
+        "3" { $env:STRIX_LLM = "openrouter/qwen/qwen3-coder" }
+        "4" { $env:STRIX_LLM = "anthropic/claude-sonnet-4-5" }
+        "5" { $env:STRIX_LLM = "openai/gpt-5.4" }
+        "6" { $env:STRIX_LLM = "gemini/gemini-2.5-flash" }
+        "7" {
+            $customModel = Read-Host "Enter LiteLLM model string (for OpenAI-compatible gateways, prefix with openai/)"
             if ([string]::IsNullOrWhiteSpace($customModel)) {
                 Write-Host "[STOP] Model name cannot be empty." -ForegroundColor Yellow
                 exit 1
             }
             $env:STRIX_LLM = $customModel.Trim()
-            $inputBase = Read-Host "Optional custom API Base URL (press Enter to skip)"
+            $inputBase = Read-Host "Optional custom API Base URL (e.g. https://api.mammouth.ai/v1, or press Enter to skip)"
             if (-not [string]::IsNullOrWhiteSpace($inputBase)) {
                 $env:LLM_API_BASE = $inputBase.Trim()
                 $env:STRIX_API_TYPE = "chat_completions"
