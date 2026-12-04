@@ -1,0 +1,17 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run Strix Scan on Lights On",
+      "type": "shell",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\run_strix_audit.ps1 -NonInteractive",
+      "problemMatcher": []
+    },
+    {
+      "label": "Open Strix Report Viewer",
+      "type": "shell",
+      "command": "$env:PATH = \"$env:USERPROFILE\\.local\\bin;$env:PATH\"; strix view",
+      "problemMatcher": []
+    }
+  ]
+}

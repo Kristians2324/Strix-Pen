@@ -1,0 +1,10 @@
+# Cloned Strix repo, scan runtime logs/DBs, & temporary source staging
+strix/
+strix_runs/
+agent_runs/
+.lights_on_source/
+
+# Local secrets / config
+.env
+*.key
+cli-config.json
