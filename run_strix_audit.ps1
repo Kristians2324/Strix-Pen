@@ -66,23 +66,45 @@ if (-not [string]::IsNullOrWhiteSpace($ApiBase)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($env:STRIX_LLM)) {
-    Write-Host "`nEnter the model you want to use (no default):" -ForegroundColor Cyan
-    Write-Host "  - Local LM Studio Qwen : openai/qwen3.5-9b"
-    Write-Host "  - OpenRouter Qwen      : openrouter/qwen/qwen3-coder"
-    Write-Host "  - Anthropic / OpenAI   : anthropic/claude-sonnet-4-5  |  openai/gpt-5.4"
-    $chosenModel = Read-Host "Model"
-    if ([string]::IsNullOrWhiteSpace($chosenModel)) {
-        Write-Host "[STOP] A model name is required." -ForegroundColor Yellow
-        exit 1
-    }
-    $env:STRIX_LLM = $chosenModel.Trim()
-}
+    Write-Host "`nSelect which AI model to run for this scan:" -ForegroundColor Cyan
+    Write-Host "  [1] Local Qwen (LM Studio - http://127.0.0.1:1234/v1)"
+    Write-Host "  [2] Cloud Qwen3-Coder (OpenRouter)"
+    Write-Host "  [3] Anthropic Claude Sonnet 4.5"
+    Write-Host "  [4] OpenAI GPT-5.4"
+    Write-Host "  [5] Google Gemini 2.5 Flash"
+    Write-Host "  [6] Enter a custom model name"
+    $pick = (Read-Host "Choice (1-6)").Trim()
 
-if ([string]::IsNullOrWhiteSpace($env:LLM_API_BASE)) {
-    $inputBase = Read-Host "Custom API Base URL (press Enter for standard cloud API, or type http://127.0.0.1:1234/v1 for LM Studio)"
-    if (-not [string]::IsNullOrWhiteSpace($inputBase)) {
-        $env:LLM_API_BASE = $inputBase.Trim()
-        $env:STRIX_API_TYPE = "chat_completions"
+    switch ($pick) {
+        "1" {
+            $lmId = Read-Host "LM Studio model identifier [press Enter for qwen3.5-9b]"
+            if ([string]::IsNullOrWhiteSpace($lmId)) { $lmId = "qwen3.5-9b" }
+            $env:STRIX_LLM = "openai/$($lmId.Trim())"
+            $env:LLM_API_BASE = "http://127.0.0.1:1234/v1"
+            $env:STRIX_API_TYPE = "chat_completions"
+            $env:LLM_API_KEY = "lm-studio"
+        }
+        "2" { $env:STRIX_LLM = "openrouter/qwen/qwen3-coder" }
+        "3" { $env:STRIX_LLM = "anthropic/claude-sonnet-4-5" }
+        "4" { $env:STRIX_LLM = "openai/gpt-5.4" }
+        "5" { $env:STRIX_LLM = "gemini/gemini-2.5-flash" }
+        "6" {
+            $customModel = Read-Host "Enter LiteLLM model string (e.g. openrouter/deepseek/deepseek-chat)"
+            if ([string]::IsNullOrWhiteSpace($customModel)) {
+                Write-Host "[STOP] Model name cannot be empty." -ForegroundColor Yellow
+                exit 1
+            }
+            $env:STRIX_LLM = $customModel.Trim()
+            $inputBase = Read-Host "Optional custom API Base URL (press Enter to skip)"
+            if (-not [string]::IsNullOrWhiteSpace($inputBase)) {
+                $env:LLM_API_BASE = $inputBase.Trim()
+                $env:STRIX_API_TYPE = "chat_completions"
+            }
+        }
+        default {
+            Write-Host "[STOP] Invalid selection '$pick'." -ForegroundColor Yellow
+            exit 1
+        }
     }
 }
 
@@ -91,7 +113,7 @@ if ([string]::IsNullOrWhiteSpace($env:LLM_API_KEY)) {
         $env:LLM_API_KEY = "local-no-key-needed"
     }
     else {
-        $inputKey = Read-Host "Paste API Key for $($env:STRIX_LLM) (used for this run only, never saved)"
+        $inputKey = Read-Host "Paste API Key for $($env:STRIX_LLM) (this run only, never saved)"
         if ([string]::IsNullOrWhiteSpace($inputKey)) {
             Write-Host "[STOP] An API key is required for cloud providers." -ForegroundColor Yellow
             exit 1
