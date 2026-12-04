@@ -1,12 +1,15 @@
 <#
 .SYNOPSIS
     End-to-end launcher for Strix AI Security Assessment.
+    Never caches or reuses saved API keys on disk (~/.strix/cli-config.json is wiped before and after each run).
     Automatically serves "Drone Sim - Lights On" locally (with verified HTTP 200 check),
     stages a lightweight source copy (without large .zip builds) for combined SAST + DAST testing,
-    runs Strix with safe budget/turn caps, and cleans up on exit.
+    runs Strix with live interactive UI by default, and cleans up on exit.
 #>
 param(
     [string]$Target = "",
+    [string]$Model = "",
+    [string]$ApiBase = "",
     [string]$SiteDir = (Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Drone Sim website"),
     [int]$Port = 8080,
     [ValidateSet("quick", "standard", "deep")]
@@ -22,6 +25,12 @@ $ErrorActionPreference = "Stop"
 $LocalBin = Join-Path $env:USERPROFILE ".local\bin"
 if (Test-Path $LocalBin) {
     $env:PATH = "$LocalBin;$env:PATH"
+}
+
+# Always wipe any previously cached Strix CLI config so old models/keys are NEVER reused
+$cfgPath = Join-Path $env:USERPROFILE ".strix\cli-config.json"
+if (Test-Path $cfgPath) {
+    Remove-Item $cfgPath -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host "=======================================================" -ForegroundColor Cyan
@@ -47,28 +56,48 @@ if ($LASTEXITCODE -ne 0 -or -not $dockerVer) {
 }
 Write-Host "[OK] Docker Engine $dockerVer is running." -ForegroundColor Green
 
-# 3. Check or Prompt for LLM Provider & API Key
-$cfgPath = Join-Path $env:USERPROFILE ".strix\cli-config.json"
-if (-not $env:STRIX_LLM -and -not (Test-Path $cfgPath)) {
-    Write-Host "`nChoose an AI model provider (press Enter for default Gemini 2.5 Flash):" -ForegroundColor Cyan
-    Write-Host "  Examples: gemini/gemini-2.5-flash  |  openai/gpt-4o  |  openrouter/anthropic/claude-sonnet-4"
-    $chosenModel = Read-Host "Model [default: gemini/gemini-2.5-flash]"
+# 3. Prompt for Model, optional API Base, and API Key (no Gemini default, never persisted)
+if (-not [string]::IsNullOrWhiteSpace($Model)) {
+    $env:STRIX_LLM = $Model.Trim()
+}
+if (-not [string]::IsNullOrWhiteSpace($ApiBase)) {
+    $env:LLM_API_BASE = $ApiBase.Trim()
+    $env:STRIX_API_TYPE = "chat_completions"
+}
+
+if ([string]::IsNullOrWhiteSpace($env:STRIX_LLM)) {
+    Write-Host "`nEnter the model you want to use (no default):" -ForegroundColor Cyan
+    Write-Host "  - Local LM Studio Qwen : openai/qwen3.5-9b"
+    Write-Host "  - OpenRouter Qwen      : openrouter/qwen/qwen3-coder"
+    Write-Host "  - Anthropic / OpenAI   : anthropic/claude-sonnet-4-5  |  openai/gpt-5.4"
+    $chosenModel = Read-Host "Model"
     if ([string]::IsNullOrWhiteSpace($chosenModel)) {
-        $chosenModel = "gemini/gemini-2.5-flash"
+        Write-Host "[STOP] A model name is required." -ForegroundColor Yellow
+        exit 1
     }
     $env:STRIX_LLM = $chosenModel.Trim()
 }
 
-if (-not $env:LLM_API_KEY -and -not (Test-Path $cfgPath)) {
-    Write-Host "`nPaste your API key for $($env:STRIX_LLM)" -ForegroundColor Cyan
-    Write-Host "  (Free Gemini key available at: https://aistudio.google.com/apikey)"
-    $inputKey = Read-Host "API Key"
-    if ([string]::IsNullOrWhiteSpace($inputKey)) {
-        Write-Host "[STOP] An API key is required to run Strix." -ForegroundColor Yellow
-        Read-Host "Press Enter to close"
-        exit 1
+if ([string]::IsNullOrWhiteSpace($env:LLM_API_BASE)) {
+    $inputBase = Read-Host "Custom API Base URL (press Enter for standard cloud API, or type http://127.0.0.1:1234/v1 for LM Studio)"
+    if (-not [string]::IsNullOrWhiteSpace($inputBase)) {
+        $env:LLM_API_BASE = $inputBase.Trim()
+        $env:STRIX_API_TYPE = "chat_completions"
     }
-    $env:LLM_API_KEY = $inputKey.Trim()
+}
+
+if ([string]::IsNullOrWhiteSpace($env:LLM_API_KEY)) {
+    if (-not [string]::IsNullOrWhiteSpace($env:LLM_API_BASE) -and $env:LLM_API_BASE -match "127\.0\.0\.1|localhost") {
+        $env:LLM_API_KEY = "local-no-key-needed"
+    }
+    else {
+        $inputKey = Read-Host "Paste API Key for $($env:STRIX_LLM) (used for this run only, never saved)"
+        if ([string]::IsNullOrWhiteSpace($inputKey)) {
+            Write-Host "[STOP] An API key is required for cloud providers." -ForegroundColor Yellow
+            exit 1
+        }
+        $env:LLM_API_KEY = $inputKey.Trim()
+    }
 }
 
 # 4. Start Local Web Server for "Lights On" & Verify HTTP 200 OK
@@ -125,7 +154,7 @@ try {
         $argsList += "-n"
     }
 
-    Write-Host "`nLaunching Strix..." -ForegroundColor Green
+    Write-Host "`nLaunching Strix with model: $($env:STRIX_LLM)" -ForegroundColor Green
     Write-Host "Command: strix $($argsList -join ' ')`n" -ForegroundColor DarkGray
     & strix @argsList
 }
@@ -134,6 +163,14 @@ finally {
         Write-Host "`nStopping temporary local 'Lights On' web server..." -ForegroundColor Cyan
         Stop-Process -Id $serverProc.Id -Force -ErrorAction SilentlyContinue
     }
+    # Wipe Strix's auto-saved cli-config.json AND clear session env vars so keys/models never stick!
+    if (Test-Path $cfgPath) {
+        Remove-Item $cfgPath -Force -ErrorAction SilentlyContinue
+    }
+    Remove-Item Env:\STRIX_LLM -ErrorAction SilentlyContinue
+    Remove-Item Env:\LLM_API_KEY -ErrorAction SilentlyContinue
+    Remove-Item Env:\LLM_API_BASE -ErrorAction SilentlyContinue
+    Remove-Item Env:\STRIX_API_TYPE -ErrorAction SilentlyContinue
 }
 
-Write-Host "`nDone! Run '.\view_strix_results.bat' anytime to open your report dashboard in a browser." -ForegroundColor Green
+Write-Host "`nDone! (Model & API key cleared from disk.) Run '.\view_strix_results.bat' anytime to view reports." -ForegroundColor Green

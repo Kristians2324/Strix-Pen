@@ -4,7 +4,7 @@
     {
       "label": "Run Strix Scan on Lights On",
       "type": "shell",
-      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\run_strix_audit.ps1 -NonInteractive",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\run_strix_audit.ps1",
       "problemMatcher": []
     },
     {
