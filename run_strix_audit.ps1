@@ -16,6 +16,8 @@ param(
     [string]$Mode = "quick",
     [double]$MaxBudgetUsd = 2.50,
     [int]$MaxTurns = 150,
+    [string]$Instruction = "",
+    [switch]$SkipNmap,
     [switch]$NonInteractive
 )
 
@@ -183,6 +185,39 @@ try {
         "--max-turns", "$MaxTurns",
         "--scope-mode", "full"
     )
+
+    $effectiveInstruction = $Instruction.Trim()
+    if (-not $SkipNmap) {
+        $strixSkillsDir = Join-Path $PSScriptRoot "strix_skills"
+        $scannerPath = Join-Path $PSScriptRoot ".agents\skills\nmap\scripts\scanner.py"
+        if (-not (Test-Path $scannerPath)) {
+            $scannerPath = Join-Path $PSScriptRoot "strix\skills\Nmapping\scripts\scanner.py"
+        }
+
+        if ((Test-Path $strixSkillsDir) -and (Test-Path $scannerPath)) {
+            $argsList += @(
+                "--skills-dir", $strixSkillsDir,
+                "--skills", "custom/nmapping,tooling/nmap",
+                "--workspace-file", "${scannerPath}:scripts/scanner.py"
+            )
+            $nmapDirective = "Run the Nmapping port and service discovery scan early in your workflow using 'python3 /workspace/scripts/scanner.py $Target -sV -oJ /workspace/nmap_scan.json -oM /workspace/nmap_scan.md', inspect any discovered open services within scope, and include the Nmapping port/service/banner/TLS findings in your final report."
+            if ([string]::IsNullOrWhiteSpace($effectiveInstruction)) {
+                $effectiveInstruction = $nmapDirective
+            }
+            else {
+                $effectiveInstruction = "$nmapDirective`n`n$effectiveInstruction"
+            }
+            Write-Host "[OK] Enabled Nmapping skill (custom/nmapping) + /workspace/scripts/scanner.py" -ForegroundColor Green
+        }
+        else {
+            Write-Warning "Nmapping skill files not found; continuing without custom Nmapping skill."
+        }
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($effectiveInstruction)) {
+        $argsList += @("--instruction", $effectiveInstruction)
+    }
+
     if ($NonInteractive) {
         $argsList += "-n"
     }
