@@ -200,7 +200,7 @@ try {
                 "--skills", "custom/nmapping,tooling/nmap",
                 "--workspace-file", "${scannerPath}:scripts/scanner.py"
             )
-            $nmapDirective = "Run the Nmapping port and service discovery scan early in your workflow using 'python3 /workspace/scripts/scanner.py $Target -sV -oJ /workspace/nmap_scan.json -oM /workspace/nmap_scan.md', inspect any discovered open services within scope, and include the Nmapping port/service/banner/TLS findings in your final report."
+            $nmapDirective = "Run the Nmapping port and service discovery scan first using exec_command with tty=true and yield_time_ms=15000: 'python3 /workspace/scripts/scanner.py $Target -sV -oJ /tmp/nmap_scan.json -oM /tmp/nmap_scan.md' (always pass tty=true on terminal commands so output is captured on the first call). Inspect any discovered open services within scope, and include the Nmapping port/service/banner/TLS findings in your final report."
             if ([string]::IsNullOrWhiteSpace($effectiveInstruction)) {
                 $effectiveInstruction = $nmapDirective
             }
